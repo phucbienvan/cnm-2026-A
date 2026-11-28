@@ -92,6 +92,20 @@ services:
             retries: 20
             start_period: 30s
             timeout: 5s
+
+    postgres:
+        image: 'pgvector/pgvector:pg16'
+        ports:
+            - '127.0.0.1:5432:5432'
+        environment:
+            POSTGRES_DB: 'cnm_db'
+            POSTGRES_USER: 'postgres'
+            POSTGRES_PASSWORD: 'secretpassword'
+        volumes:
+            - 'sail-postgres:/var/lib/postgresql/data'
+        networks:
+            - sail
+
 networks:
     sail:
         driver: bridge
@@ -99,4 +113,6 @@ volumes:
     sail-mysql:
         driver: local
     sail-redis:
+        driver: local
+    sail-postgres:
         driver: local
