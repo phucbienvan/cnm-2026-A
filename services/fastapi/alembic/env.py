@@ -5,6 +5,8 @@ from sqlalchemy import pool
 
 from alembic import context
 from app.core.config import settings
+from app.db.base import Base
+from app.models.user import User
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -19,7 +21,7 @@ if config.config_file_name is not None:
 # for 'autogenerate' support
 # from myapp import mymodel
 # target_metadata = mymodel.Base.metadata
-target_metadata = None
+target_metadata = Base.metadata
 
 # Use the same connection string as the application instead of Alembic's
 # placeholder URL from alembic.ini.
