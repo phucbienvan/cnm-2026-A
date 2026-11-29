@@ -4,7 +4,9 @@ from sqlalchemy import engine_from_config
 from sqlalchemy import pool
 
 from alembic import context
+import app.models  # noqa: F401
 from app.core.config import settings
+from app.db.base import Base
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -17,14 +19,21 @@ if config.config_file_name is not None:
 
 # add your model's MetaData object here
 # for 'autogenerate' support
-# from myapp import mymodel
-# target_metadata = mymodel.Base.metadata
-target_metadata = None
+target_metadata = Base.metadata
+
+UNMANAGED_TABLES = {"documents", "document_chunks"}
+
+
+def include_object(object, name, type_, reflected, compare_to) -> bool:
+    """Prevent autogenerate from dropping raw-SQL tables without ORM models."""
+    if type_ == "table" and reflected and compare_to is None and name in UNMANAGED_TABLES:
+        return False
+    return True
 
 # Use the same connection string as the application instead of Alembic's
 # placeholder URL from alembic.ini.
 if not settings.DATABASE_URL:
-    raise RuntimeError("DATABASE_URL is not set; check app/.env")
+    raise RuntimeError("DATABASE_URL is not set; check services/fastapi/.env")
 config.set_main_option("sqlalchemy.url", settings.DATABASE_URL.replace("%", "%%"))
 
 # other values from the config, defined by the needs of env.py,
@@ -51,6 +60,7 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        include_object=include_object,
     )
 
     with context.begin_transaction():
@@ -72,7 +82,9 @@ def run_migrations_online() -> None:
 
     with connectable.connect() as connection:
         context.configure(
-            connection=connection, target_metadata=target_metadata
+            connection=connection,
+            target_metadata=target_metadata,
+            include_object=include_object,
         )
 
         with context.begin_transaction():
