@@ -15,17 +15,18 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# add your model's MetaData object here
-# for 'autogenerate' support
-# from myapp import mymodel
-# target_metadata = mymodel.Base.metadata
-target_metadata = None
-
 # Use the same connection string as the application instead of Alembic's
 # placeholder URL from alembic.ini.
 if not settings.DATABASE_URL:
     raise RuntimeError("DATABASE_URL is not set; check app/.env")
 config.set_main_option("sqlalchemy.url", settings.DATABASE_URL.replace("%", "%%"))
+
+# add your model's MetaData object here
+# for 'autogenerate' support
+from app.db.base import Base
+import app.models  # noqa: F401 - registers models on Base.metadata
+
+target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
