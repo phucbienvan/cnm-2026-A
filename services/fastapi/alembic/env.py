@@ -5,6 +5,8 @@ from sqlalchemy import pool
 
 from alembic import context
 from app.core.config import settings
+from app.db.base import Base
+from app.models import User
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -15,22 +17,13 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# add your model's MetaData object here
-# for 'autogenerate' support
-# from myapp import mymodel
-# target_metadata = mymodel.Base.metadata
-target_metadata = None
+target_metadata = Base.metadata
 
 # Use the same connection string as the application instead of Alembic's
 # placeholder URL from alembic.ini.
 if not settings.DATABASE_URL:
     raise RuntimeError("DATABASE_URL is not set; check app/.env")
 config.set_main_option("sqlalchemy.url", settings.DATABASE_URL.replace("%", "%%"))
-
-# other values from the config, defined by the needs of env.py,
-# can be acquired:
-# my_important_option = config.get_main_option("my_important_option")
-# ... etc.
 
 
 def run_migrations_offline() -> None:

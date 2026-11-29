@@ -37,8 +37,12 @@ services:
             context: './services/fastapi'
         ports:
             - '127.0.0.1:${FASTAPI_PORT:-8001}:8000'
+        environment:
+            DATABASE_URL: 'postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-fastapi_db}'
         volumes:
             - './services/fastapi/app:/app/app'
+            - './services/fastapi/alembic:/app/alembic'
+            - './services/fastapi/alembic.ini:/app/alembic.ini'
         command: ['uvicorn', 'app.main:app', '--host', '0.0.0.0', '--port', '8000', '--reload']
         networks:
             - sail
@@ -48,6 +52,29 @@ services:
             timeout: 5s
             retries: 3
             start_period: 10s
+        depends_on:
+            postgres:
+                condition: service_healthy
+    postgres:
+        image: 'postgres:16-alpine'
+        ports:
+            - '127.0.0.1:${FORWARD_POSTGRES_PORT:-5432}:5432'
+        environment:
+            POSTGRES_DB: '${POSTGRES_DB:-fastapi_db}'
+            POSTGRES_USER: '${POSTGRES_USER:-postgres}'
+            POSTGRES_PASSWORD: '${POSTGRES_PASSWORD:-postgres}'
+        volumes:
+            - 'sail-postgres:/var/lib/postgresql/data'
+        networks:
+            - sail
+        healthcheck:
+            test:
+                - CMD
+                - pg_isready
+                - '-U'
+                - '${POSTGRES_USER:-postgres}'
+            interval: 5s
+            retries: 5
     mysql:
         image: 'mysql:8.4'
         ports:
@@ -99,4 +126,6 @@ volumes:
     sail-mysql:
         driver: local
     sail-redis:
+        driver: local
+    sail-postgres:
         driver: local
