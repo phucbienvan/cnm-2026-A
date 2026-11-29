@@ -5,6 +5,11 @@ from sqlalchemy import pool
 
 from alembic import context
 from app.core.config import settings
+from app.db.base import Base
+
+# Import model để chúng được đăng ký vào Base.metadata.
+# Nếu không import, autogenerate sẽ không thấy bảng nào.
+from app.models.user import User  # noqa: F401
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -15,11 +20,8 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# add your model's MetaData object here
-# for 'autogenerate' support
-# from myapp import mymodel
-# target_metadata = mymodel.Base.metadata
-target_metadata = None
+# MetaData của model dùng cho 'autogenerate'
+target_metadata = Base.metadata
 
 # Use the same connection string as the application instead of Alembic's
 # placeholder URL from alembic.ini.
