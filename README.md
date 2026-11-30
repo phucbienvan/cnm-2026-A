@@ -67,3 +67,11 @@ Cấu hình PHPUnit nằm ở `services/php/phpunit.xml`.
 Dùng Docker Compose từ thư mục gốc để quản lý toàn bộ service.
 
 Dockerfile FastAPI tham khảo [tài liệu Docker chính thức của FastAPI](https://fastapi.tiangolo.com/deployment/docker/).
+
+//kích hoạt môi trường ảo 
+.\venv\Scripts\Activate.ps1
+
+uvicorn app.main:app --reload
+//sinh table
+python -m alembic revision --autogenerate -m "create_table"
+python -m alembic upgrade head
