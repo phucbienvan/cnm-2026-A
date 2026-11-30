@@ -17,9 +17,10 @@ if config.config_file_name is not None:
 
 # add your model's MetaData object here
 # for 'autogenerate' support
-# from myapp import mymodel
-# target_metadata = mymodel.Base.metadata
-target_metadata = None
+from app.db.base import Base
+from app.models import User  # noqa: F401
+
+target_metadata = Base.metadata
 
 # Use the same connection string as the application instead of Alembic's
 # placeholder URL from alembic.ini.
