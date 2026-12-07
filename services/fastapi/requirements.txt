@@ -1,2 +1,13 @@
 fastapi>=0.115,<1.0
 uvicorn[standard]>=0.34,<1.0
+pgvector>=0.3
+sqlalchemy>=2.0
+alembic
+psycopg[binary]>=3.2
+python-dotenv
+python-multipart
+openai>=1.0
+# macOS 13: newer docling-parse has no prebuilt wheel, so docling is pinned to a compatible set
+docling==2.9.0
+docling-parse==2.1.2
+docling-core[chunking]==2.40.0
