@@ -23,10 +23,10 @@ def ingest_upload(filename: str, content_type: str | None, data: bytes) -> tuple
 
     file_hash = hashlib.sha256(data).hexdigest()
     existing = find_document_by_hash(file_hash)
-    if existing and existing["status"] == "ready":
-        return str(existing["id"]), int(existing["chunk_count"])
     if existing:
-        raise ValueError(f"Tệp đã tồn tại với trạng thái {existing['status']}")
+        if existing.status == "ready":
+            return str(existing.id), existing.chunk_count
+        raise ValueError(f"Tệp đã tồn tại với trạng thái {existing.status}")
 
     document_id = str(uuid4())
     suffix = Path(filename).suffix.lower()
