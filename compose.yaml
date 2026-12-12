@@ -35,6 +35,8 @@ services:
     fastapi:
         build:
             context: './services/fastapi'
+        env_file:
+            - ./services/fastapi/.env
         ports:
             - '127.0.0.1:${FASTAPI_PORT:-8001}:8000'
         volumes:
@@ -100,3 +102,4 @@ volumes:
         driver: local
     sail-redis:
         driver: local
+
