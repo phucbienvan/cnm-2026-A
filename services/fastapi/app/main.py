@@ -8,6 +8,7 @@ from app.db.base import get_db
 from sqlalchemy import text
 
 app = FastAPI(title="CNM FastAPI Class A")
+# Gắn 3 route api vào
 app.include_router(user_router)
 app.include_router(document_router)
 app.include_router(chat_router)

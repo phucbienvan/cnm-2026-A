@@ -22,6 +22,7 @@ settings = Setting()
 class RagSettings:
     database_url: str  # plain libpq URL for psycopg.connect
     openai_api_key: str | None
+    openai_base_url: str | None
     organization_id: str | None
     project_id: str | None
     openai_model: str
@@ -41,6 +42,7 @@ def get_settings() -> RagSettings:
     return RagSettings(
         database_url=database_url,
         openai_api_key=os.getenv("OPENAI_API_KEY"),
+        openai_base_url=os.getenv("OPENAI_BASE_URL") or None,
         organization_id=os.getenv("ORGANIZATION_ID") or None,
         project_id=os.getenv("PROJECT_ID") or None,
         openai_model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
