@@ -9,7 +9,6 @@ def create_user() -> dict[str, str]:
         "message": "User created successfully"
     }
 
-
 @router.get("/{user_id}")
 def get_user(user_id: int) -> dict[str, str]:
     return {
