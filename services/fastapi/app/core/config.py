@@ -20,7 +20,6 @@ settings = Setting()
 
 @dataclass(frozen=True)
 class RagSettings:
-    database_url: str  # plain libpq URL for psycopg.connect
     openai_api_key: str | None
     organization_id: str | None
     project_id: str | None
@@ -35,11 +34,9 @@ class RagSettings:
 
 @lru_cache(maxsize=1)
 def get_settings() -> RagSettings:
-    database_url = (settings.DATABASE_URL or "").replace("postgresql+psycopg://", "postgresql://", 1)
     upload_dir = Path(os.getenv("UPLOAD_DIR", str(BASE_DIR / "storage" / "uploads")))
     upload_dir.mkdir(parents=True, exist_ok=True)
     return RagSettings(
-        database_url=database_url,
         openai_api_key=os.getenv("OPENAI_API_KEY"),
         organization_id=os.getenv("ORGANIZATION_ID") or None,
         project_id=os.getenv("PROJECT_ID") or None,
