@@ -23,12 +23,12 @@ def ingest_upload(filename: str, content_type: str | None, data: bytes) -> tuple
 
     file_hash = hashlib.sha256(data).hexdigest()
     existing = find_document_by_hash(file_hash)
-    if existing and existing["status"] == "ready":
-        return str(existing["id"]), int(existing["chunk_count"])
     if existing:
+        if existing["status"] == "ready":
+            return str(existing["id"]), existing["chunk_count"]
         raise ValueError(f"Tệp đã tồn tại với trạng thái {existing['status']}")
 
-    document_id = str(uuid4())
+    document_id = uuid4()
     suffix = Path(filename).suffix.lower()
     storage_path = settings.upload_dir / f"{document_id}{suffix}"
     storage_path.write_bytes(data)
@@ -57,7 +57,7 @@ def ingest_upload(filename: str, content_type: str | None, data: bytes) -> tuple
 
         embeddings = embed_texts(chunk.content for chunk in chunks)
         store_chunks(document_id, chunks, embeddings)
-        return document_id, len(chunks)
+        return str(document_id), len(chunks)
     except Exception as exc:
         mark_document_failed(document_id, str(exc))
         raise
