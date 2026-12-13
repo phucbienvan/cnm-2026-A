@@ -1,35 +1,33 @@
-from contextlib import contextmanager
-from typing import Any, Iterator
+from typing import Any
+from uuid import UUID
 
-from psycopg import Connection, connect
-from psycopg.rows import dict_row
-from psycopg.types.json import Jsonb
+from sqlalchemy import func, select
 
-from app.core.config import get_settings
-from app.rag.text import ParsedChunk, vector_literal
-
-# Schema (documents, document_chunks, indexes) is created by Alembic migration
-# 20261123_0001, so the original init_database() is not needed here.
-
-
-@contextmanager
-def connection() -> Iterator[Connection[Any]]:
-    conn = connect(get_settings().database_url, row_factory=dict_row)
-    try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
+from app.db.base import SessionLocal
+from app.models.document import Document
+from app.models.document_chunk import DocumentChunk
+from app.rag.text import ParsedChunk
 
 
 def find_document_by_hash(file_hash: str) -> dict[str, Any] | None:
-    with connection() as conn:
-        return conn.execute(
-            "SELECT * FROM documents WHERE file_hash = %s", (file_hash,)
-        ).fetchone()
+    with SessionLocal.begin() as session:
+        document = session.scalar(
+            select(Document).where(Document.file_hash == file_hash)
+        )
+        if document is None:
+            return None
+
+        return {
+            "id": document.id,
+            "filename": document.filename,
+            "content_type": document.content_type,
+            "file_hash": document.file_hash,
+            "storage_path": document.storage_path,
+            "status": document.status,
+            "error_message": document.error_message,
+            "chunk_count": document.chunk_count,
+            "created_at": document.created_at,
+        }
 
 
 def create_document(
@@ -39,22 +37,24 @@ def create_document(
     file_hash: str,
     storage_path: str,
 ) -> None:
-    with connection() as conn:
-        conn.execute(
-            """
-            INSERT INTO documents (id, filename, content_type, file_hash, storage_path)
-            VALUES (%s, %s, %s, %s, %s)
-            """,
-            (document_id, filename, content_type, file_hash, storage_path),
+    with SessionLocal.begin() as session:
+        session.add(
+            Document(
+                id=UUID(document_id),
+                filename=filename,
+                content_type=content_type,
+                file_hash=file_hash,
+                storage_path=storage_path,
+            )
         )
 
 
 def mark_document_failed(document_id: str, message: str) -> None:
-    with connection() as conn:
-        conn.execute(
-            "UPDATE documents SET status = 'failed', error_message = %s WHERE id = %s",
-            (message[:2000], document_id),
-        )
+    with SessionLocal.begin() as session:
+        document = session.get(Document, UUID(document_id))
+        if document is not None:
+            document.status = "failed"
+            document.error_message = message[:2000]
 
 
 def store_chunks(
@@ -65,109 +65,119 @@ def store_chunks(
     if len(chunks) != len(embeddings):
         raise ValueError("Chunk and embedding counts do not match")
 
-    rows = [
-        (
-            document_id,
-            index,
-            chunk.content,
-            chunk.page_number,
-            chunk.section_title,
-            Jsonb(chunk.metadata),
-            vector_literal(embedding),
-        )
-        for index, (chunk, embedding) in enumerate(zip(chunks, embeddings, strict=True))
-    ]
-    with connection() as conn:
-        with conn.cursor() as cursor:
-            cursor.executemany(
-                """
-                INSERT INTO document_chunks (
-                    document_id, chunk_index, content, page_number,
-                    section_title, metadata, embedding
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s::vector)
-                """,
-                rows,
+    with SessionLocal.begin() as session:
+        document = session.get(Document, UUID(document_id))
+        chunk_rows = [
+            DocumentChunk(
+                document_id=UUID(document_id),
+                chunk_index=index,
+                content=chunk.content,
+                page_number=chunk.page_number,
+                section_title=chunk.section_title,
+                metadata_=chunk.metadata,
+                embedding=embedding,
             )
-        conn.execute(
-            """
-            UPDATE documents
-            SET status = 'ready', chunk_count = %s, error_message = NULL
-            WHERE id = %s
-            """,
-            (len(chunks), document_id),
-        )
+            for index, (chunk, embedding) in enumerate(
+                zip(chunks, embeddings, strict=True)
+            )
+        ]
+        session.add_all(chunk_rows)
+        session.flush()
+
+        if document is not None:
+            document.status = "ready"
+            document.chunk_count = len(chunks)
+            document.error_message = None
 
 
 def list_documents() -> list[dict[str, Any]]:
-    with connection() as conn:
-        return list(
-            conn.execute(
-                """
-                SELECT id, filename, status, error_message, chunk_count, created_at
-                FROM documents ORDER BY created_at DESC
-                """
-            ).fetchall()
+    with SessionLocal.begin() as session:
+        rows = session.execute(
+            select(
+                Document.id,
+                Document.filename,
+                Document.status,
+                Document.error_message,
+                Document.chunk_count,
+                Document.created_at,
+            ).order_by(Document.created_at.desc())
         )
+        return [dict(row) for row in rows.mappings()]
 
 
 def delete_document(document_id: str) -> str | None:
-    with connection() as conn:
-        row = conn.execute(
-            "DELETE FROM documents WHERE id = %s RETURNING storage_path", (document_id,)
-        ).fetchone()
-        return row["storage_path"] if row else None
+    with SessionLocal.begin() as session:
+        document = session.get(Document, UUID(document_id))
+        if document is None:
+            return None
+
+        storage_path = document.storage_path
+        session.delete(document)
+        return storage_path
 
 
-def hybrid_search(query: str, embedding: list[float], limit: int) -> list[dict[str, Any]]:
+def hybrid_search(
+    query: str, embedding: list[float], limit: int
+) -> list[dict[str, Any]]:
     candidate_limit = max(limit * 4, 20)
-    embedding_value = vector_literal(embedding)
-    with connection() as conn:
-        rows = conn.execute(
-            """
-            WITH semantic AS (
-                SELECT id, row_number() OVER (ORDER BY embedding <=> %s::vector) AS rank
-                FROM document_chunks
-                ORDER BY embedding <=> %s::vector
-                LIMIT %s
-            ),
-            keyword AS (
-                SELECT id,
-                       row_number() OVER (
-                           ORDER BY ts_rank_cd(search_vector, websearch_to_tsquery('simple', %s)) DESC
-                       ) AS rank
-                FROM document_chunks
-                WHERE search_vector @@ websearch_to_tsquery('simple', %s)
-                ORDER BY ts_rank_cd(search_vector, websearch_to_tsquery('simple', %s)) DESC
-                LIMIT %s
-            ),
-            fused AS (
-                SELECT coalesce(semantic.id, keyword.id) AS id,
-                       coalesce(1.0 / (60 + semantic.rank), 0.0)
-                       + coalesce(1.0 / (60 + keyword.rank), 0.0) AS score
-                FROM semantic FULL OUTER JOIN keyword ON semantic.id = keyword.id
-            )
-            SELECT c.id, c.document_id, c.content, c.page_number, c.section_title,
-                   d.filename, fused.score,
-                   1 - (c.embedding <=> %s::vector) AS semantic_similarity,
-                   c.search_vector @@ websearch_to_tsquery('simple', %s) AS keyword_match
-            FROM fused
-            JOIN document_chunks c ON c.id = fused.id
-            JOIN documents d ON d.id = c.document_id
-            WHERE d.status = 'ready'
-            ORDER BY fused.score DESC
-            LIMIT %s
-            """,
+    distance = DocumentChunk.embedding.cosine_distance(embedding)
+    query_vector = func.websearch_to_tsquery("simple", query)
+    keyword_match = DocumentChunk.search_vector.op("@@")(query_vector)
+    keyword_rank = func.ts_rank_cd(DocumentChunk.search_vector, query_vector)
+
+    semantic = (
+        select(
+            DocumentChunk.id.label("id"),
+            func.row_number().over(order_by=distance).label("rank"),
+        )
+        .order_by(distance)
+        .limit(candidate_limit)
+        .cte("semantic")
+    )
+    keyword = (
+        select(
+            DocumentChunk.id.label("id"),
+            func.row_number().over(order_by=keyword_rank.desc()).label("rank"),
+        )
+        .where(keyword_match)
+        .order_by(keyword_rank.desc())
+        .limit(candidate_limit)
+        .cte("keyword")
+    )
+    fused = (
+        select(
+            func.coalesce(semantic.c.id, keyword.c.id).label("id"),
             (
-                embedding_value,
-                embedding_value,
-                candidate_limit,
-                query,
-                query,
-                query,
-                candidate_limit,
-                embedding_value,
-                query,
-                limit,
-            ),
-        ).fetchall()
-        return list(rows)
+                func.coalesce(1.0 / (60 + semantic.c.rank), 0.0)
+                + func.coalesce(1.0 / (60 + keyword.c.rank), 0.0)
+            ).label("score"),
+        )
+        .select_from(
+            semantic.outerjoin(keyword, semantic.c.id == keyword.c.id, full=True)
+        )
+        .cte("fused")
+    )
+
+    statement = (
+        select(
+            DocumentChunk.id,
+            DocumentChunk.document_id,
+            DocumentChunk.content,
+            DocumentChunk.page_number,
+            DocumentChunk.section_title,
+            Document.filename,
+            fused.c.score,
+            (1 - distance).label("semantic_similarity"),
+            keyword_match.label("keyword_match"),
+        )
+        .select_from(fused)
+        .join(DocumentChunk, DocumentChunk.id == fused.c.id)
+        .join(Document, Document.id == DocumentChunk.document_id)
+        .where(Document.status == "ready")
+        .order_by(fused.c.score.desc())
+        .limit(limit)
+    )
+
+    with SessionLocal.begin() as session:
+        rows = session.execute(statement)
+        return [dict(row) for row in rows.mappings()]
