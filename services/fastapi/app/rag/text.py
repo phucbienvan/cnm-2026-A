@@ -36,10 +36,6 @@ def extract_chunk_metadata(chunk: Any) -> tuple[int | None, str | None, dict[str
     return page_number, section_title, metadata
 
 
-def vector_literal(vector: list[float]) -> str:
-    return "[" + ",".join(f"{value:.9g}" for value in vector) + "]"
-
-
 def build_context(results: list[dict[str, Any]]) -> str:
     blocks: list[str] = []
     for index, result in enumerate(results, start=1):
